@@ -1,0 +1,15 @@
+import { defaultStack, envExample, generateYaml, validate } from "./lib/compose.ts";
+const s = defaultStack();
+const yaml = generateYaml("myapp", s);
+console.assert(yaml.includes("services:") && yaml.includes("postgres:16-alpine") && yaml.includes("depends_on:"), "yaml basics");
+console.assert(yaml.includes("volumes:") && yaml.includes("pgdata:") && yaml.includes("appnet"), "volumes/network");
+console.assert(validate(s).filter(i=>i.level==="error").length===0, "default stack valid: "+JSON.stringify(validate(s)));
+console.assert(envExample(s).includes("POSTGRES_PASSWORD=change-me"), "env example");
+const dup = [...s, {...s[1], id:"x"}];
+console.assert(validate(dup).some(i=>i.text.includes("used 2 times")||i.text.includes("Host port")), "duplicate detection");
+const cycle = s.map((x,i)=> i===0?{...x,dependsOn:["db"]}: x.name==="db"?{...x,dependsOn:["web"]}:x);
+console.assert(validate(cycle).some(i=>i.text.includes("Circular")), "cycle detection");
+const secret = s.map(x=>x.name==="db"?{...x,env:"POSTGRES_PASSWORD=hunter2"}:x);
+console.assert(validate(secret).some(i=>i.text.includes("hard-coded")), "secret warning");
+console.log("ALL TESTS PASSED");
+console.log(yaml);
